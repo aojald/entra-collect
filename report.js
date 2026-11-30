@@ -876,6 +876,23 @@ function buildReportPayload(outDir) {
 
   const regDetails = readJson(path.join(outDir, "07_user_registration_details.json"));
   const weakMfa = deriveWeakMfaUsers(regDetails);
+  // Members (internal) total: prefer directory counts from collect, then the
+  // type-counts sidecar, then Graph userRegistrationDetails.userType.
+  const typeCounts = readJson(path.join(outDir, "05_Users_Type_Counts.json"));
+  if (summary.memberCount == null && typeCounts && typeCounts.memberCount != null) {
+    summary.memberCount = Number(typeCounts.memberCount);
+    if (summary.memberEnabled == null && typeCounts.memberEnabled != null) {
+      summary.memberEnabled = Number(typeCounts.memberEnabled);
+    }
+    summary.memberCountSource = summary.memberCountSource || typeCounts.source || "directory";
+  }
+  if (summary.memberCount == null && Array.isArray(regDetails) && regDetails.length) {
+    const regMembers = regDetails.filter((u) => /^member$/i.test(u.userType || ""));
+    if (regMembers.length) {
+      summary.memberCount = regMembers.length;
+      summary.memberCountSource = "registrationReport";
+    }
+  }
   const errors = loadErrors(outDir);
   const tvmStats = summarizeTvm(defenderVulns, tvmWin, errors);
   const huntKqlStatus = buildHuntKqlStatus(outDir, errors);
@@ -994,6 +1011,9 @@ function buildReportPayload(outDir) {
     devicesPerUserMultiTotal: devicesPerUserMulti.length,
     guests: guests.slice(0, CAP),
     guestsTotal: guests.length,
+    memberCount: summary.memberCount != null ? Number(summary.memberCount) : null,
+    memberEnabled: summary.memberEnabled != null ? Number(summary.memberEnabled) : null,
+    memberCountSource: summary.memberCountSource || null,
     secretsExpiry: secretsExpiry.slice(0, CAP),
     wildcardUrls: wildcardUrls.slice(0, CAP),
     secureScoreTop: secureScoreTop.slice(0, 50),
@@ -2207,6 +2227,7 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
 
   // ── Deep dives
   document.getElementById("navUsersCount").textContent =
+    (D.memberCount != null ? D.memberCount + " members · " : "") +
     (D.noMfaTotal || 0) + " no MFA · " + (D.weakMfaTotal || 0) + " weak";
   document.getElementById("navDevCount").textContent =
     (D.staleDevicesTotal || 0) + " stale";
@@ -2278,14 +2299,27 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
     }) +
     dataCard("Exclusion groups", null, ["DisplayName","IsAssignableToRole","Hardened","Risk"], D.exclGroups||[]);
 
+  const memberSubtitle = D.memberCount == null
+    ? "not collected"
+    : (D.memberEnabled != null
+        ? D.memberEnabled + " enabled · userType=Member"
+        : "userType=Member") +
+      (D.memberCountSource === "registrationReport"
+        ? " · MFA registration report"
+        : D.memberCountSource === "directory" || /\/users/i.test(String(D.memberCountSource || ""))
+          ? " · directory"
+          : "");
   document.getElementById("sec-users").innerHTML =
-    '<div class="grid grid-4" style="margin-bottom:1rem">' +
+    '<div class="grid grid-5" style="margin-bottom:1rem">' +
+      (D.memberCount != null
+        ? toneCard("Members", D.memberCount, memberSubtitle, "info")
+        : toneCard("Members", "n/a", "directory users export missing", "info")) +
+      toneCard("Guests", D.guestsTotal ?? 0, "All guest objects", "info") +
       toneCard("No MFA", countLabel(D.noMfaTotal ?? 0, "07_Users_Without_MFA.csv"), "isMfaRegistered=false", countTone(D.noMfaTotal||0, "07_Users_Without_MFA.csv")) +
       toneCard("Weak MFA only", D.weakMfaTotal ?? 0, "Phone/SMS/email · no Authenticator/FIDO/WHfB", (D.weakMfaTotal||0)?"warn":"success") +
       toneCard("Inactive", D.inactiveTotal ?? 0, "Enabled · no sign-in in window", (D.inactiveTotal||0)?"warn":"success") +
-      toneCard("Guests", D.guestsTotal ?? 0, "All guest objects", "info") +
     '</div>' +
-    '<div class="callout info">Weak MFA = registered MFA methods are only phone / SMS / voice / email (SIM-swap / OTP phishing friendly). Passkey-like users are the positive control.</div>' +
+    '<div class="callout info"><strong>Members</strong> = Entra <code>userType=Member</code> (internal accounts, not guests). Prefer the directory export; older runs may fall back to the MFA registration report. Weak MFA = registered methods are only phone / SMS / voice / email (SIM-swap / OTP phishing friendly).</div>' +
     dataCard("Users without MFA", D.noMfaTotal, ["UPN","DisplayName","IsAdmin","IsSsprRegistered","MethodsRegistered","LastUpdated"], D.noMfa||[], (r,h)=>
       h==="IsAdmin" ? badge(String(r[h]).toLowerCase()==="true"?"Fail":"Pass") : esc(r[h])) +
     dataCard("Weak / legacy MFA methods only", D.weakMfaTotal, ["UPN","DisplayName","IsAdmin","MethodsRegistered","PreferredSecondary","LastUpdated"], D.weakMfa||[], (r,h)=>
