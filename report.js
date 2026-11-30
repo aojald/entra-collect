@@ -1254,6 +1254,31 @@ button { font-family: inherit; cursor: pointer; }
 }
 .card h2 { font-size: 1.05rem; margin-bottom: .75rem; }
 .card h3 { font-size: .95rem; margin: .5rem 0 .4rem; }
+.fold-card { padding-top: .65rem; padding-bottom: .65rem; }
+.fold-toggle {
+  display: flex; align-items: center; gap: .55rem; width: 100%;
+  background: transparent; border: 0; color: inherit; cursor: pointer;
+  padding: .2rem 0; text-align: left; font: inherit;
+}
+.fold-toggle h2 { margin: 0; flex: 1; min-width: 0; }
+.fold-chevron {
+  width: .55rem; height: .55rem; border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted); transform: rotate(-45deg);
+  transition: transform .15s ease; flex: 0 0 auto; margin: 0 .15rem 0 .1rem;
+}
+.fold-card.is-open .fold-chevron { transform: rotate(45deg); margin-top: -.15rem; }
+.fold-label { font-size: 11.5px; white-space: nowrap; }
+.fold-body { display: none; margin-top: .65rem; }
+.fold-card.is-open .fold-body { display: block; }
+.fold-bar {
+  display: flex; flex-wrap: wrap; gap: .45rem; align-items: center;
+  margin-bottom: .85rem;
+}
+@media print {
+  .fold-bar { display: none !important; }
+  .fold-body { display: block !important; }
+  .fold-label, .fold-chevron { display: none !important; }
+}
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .stat-value { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; margin-top: .35rem; }
 .stat-hint { font-size: 12px; color: var(--muted); margin-top: .25rem; }
@@ -1677,21 +1702,105 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
     }
     return h + '</tbody></table></div>';
   }
-  /** Filterable card with live search over row values */
+  /** Filterable card with live search over row values (collapsible). */
   function dataCard(title, totalHint, headers, rows, renderCell) {
     const id = "ft-" + Math.random().toString(36).slice(2, 9);
     const n = (rows || []).length;
     const hint = totalHint != null && totalHint > n
       ? totalHint + " total · showing " + n
       : n + " row" + (n === 1 ? "" : "s");
-    return '<div class="card" style="margin-bottom:1rem" data-ft="' + id + '">' +
-      '<div style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between;margin-bottom:.5rem">' +
-        '<h2 style="margin:0">' + esc(title) + '</h2>' +
-        '<span class="muted" style="font-size:12px" data-ft-count="' + id + '">' + esc(hint) + '</span></div>' +
-      '<div class="toolbar" style="margin-bottom:.5rem">' +
-        '<input data-ft-filter="' + id + '" placeholder="Filter this table…" style="max-width:280px" />' +
-      '</div>' +
-      '<div data-ft-body="' + id + '">' + table(headers, rows, renderCell) + '</div></div>';
+    // Large tables start collapsed so tabs stay scannable.
+    const open = n <= 20;
+    return '<div class="card fold-card' + (open ? " is-open" : "") +
+      '" style="margin-bottom:1rem" data-ft="' + id + '" data-fold="1">' +
+      '<button type="button" class="fold-toggle" aria-expanded="' + (open ? "true" : "false") + '">' +
+        '<span class="fold-chevron" aria-hidden="true"></span>' +
+        '<h2>' + esc(title) + '</h2>' +
+        '<span class="muted" style="font-size:12px" data-ft-count="' + id + '">' + esc(hint) + '</span>' +
+        '<span class="fold-label muted">' + (open ? "Hide" : "Show") + '</span>' +
+      '</button>' +
+      '<div class="fold-body">' +
+        '<div class="toolbar" style="margin-bottom:.5rem">' +
+          '<input data-ft-filter="' + id + '" placeholder="Filter this table…" style="max-width:280px" />' +
+        '</div>' +
+        '<div data-ft-body="' + id + '">' + table(headers, rows, renderCell) + '</div>' +
+      '</div></div>';
+  }
+  function setFoldOpen(card, open) {
+    if (!card) return;
+    card.classList.toggle("is-open", !!open);
+    const btn = card.querySelector(":scope > .fold-toggle");
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    const lab = card.querySelector(":scope > .fold-toggle .fold-label");
+    if (lab) lab.textContent = open ? "Hide" : "Show";
+  }
+  function promoteFoldCard(card, open) {
+    if (!card || card.getAttribute("data-fold") === "1") return;
+    if (card.querySelector(":scope > .stat-value")) return;
+    const h2 = Array.from(card.children).find((el) => el.tagName === "H2");
+    if (!h2) return;
+    const rest = Array.from(card.children).filter((el) => el !== h2);
+    const startOpen = open !== false;
+    card.setAttribute("data-fold", "1");
+    card.classList.add("fold-card");
+    if (startOpen) card.classList.add("is-open");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "fold-toggle";
+    btn.setAttribute("aria-expanded", startOpen ? "true" : "false");
+    const chev = document.createElement("span");
+    chev.className = "fold-chevron";
+    chev.setAttribute("aria-hidden", "true");
+    const lab = document.createElement("span");
+    lab.className = "fold-label muted";
+    lab.textContent = startOpen ? "Hide" : "Show";
+    btn.appendChild(chev);
+    btn.appendChild(h2);
+    btn.appendChild(lab);
+    const body = document.createElement("div");
+    body.className = "fold-body";
+    rest.forEach((el) => body.appendChild(el));
+    card.innerHTML = "";
+    card.appendChild(btn);
+    card.appendChild(body);
+  }
+  function wireFolds() {
+    document.querySelectorAll(".section").forEach((sec) => {
+      sec.querySelectorAll(".card").forEach((card) => {
+        if (card.getAttribute("data-fold") === "1") return;
+        if (card.closest(".grid") && card.querySelector(":scope > .stat-value")) return;
+        const rows = card.querySelectorAll("tbody tr").length;
+        promoteFoldCard(card, rows <= 20);
+      });
+      if (!sec.querySelector(".fold-card")) return;
+      if (sec.querySelector(":scope > .fold-bar")) return;
+      const bar = document.createElement("div");
+      bar.className = "fold-bar";
+      bar.innerHTML =
+        '<button type="button" class="btn btn-sm" data-fold-all="open">Expand all</button>' +
+        '<button type="button" class="btn btn-sm" data-fold-all="close">Collapse all</button>' +
+        '<span class="muted" style="font-size:12px">Toggle tables and detail blocks in this tab</span>';
+      sec.insertBefore(bar, sec.firstChild);
+    });
+    document.querySelectorAll(".fold-toggle").forEach((btn) => {
+      if (btn._foldWired) return;
+      btn._foldWired = true;
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".fold-card");
+        if (!card) return;
+        setFoldOpen(card, !card.classList.contains("is-open"));
+      });
+    });
+    document.querySelectorAll("[data-fold-all]").forEach((btn) => {
+      if (btn._foldWired) return;
+      btn._foldWired = true;
+      btn.addEventListener("click", () => {
+        const sec = btn.closest(".section");
+        if (!sec) return;
+        const open = btn.getAttribute("data-fold-all") === "open";
+        sec.querySelectorAll(".fold-card").forEach((card) => setFoldOpen(card, open));
+      });
+    });
   }
   function wireFilters() {
     document.querySelectorAll("[data-ft-filter]").forEach(inp => {
@@ -2785,6 +2894,7 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
       (h==="Available"||h==="HasRows")?badge(r[h]?"Pass":"Fail"):esc(r[h]));
 
   wireFilters();
+  wireFolds();
 
   document.querySelectorAll("#nav button").forEach(btn => {
     btn.addEventListener("click", () => go(btn.dataset.section));
