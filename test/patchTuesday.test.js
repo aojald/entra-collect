@@ -3,6 +3,8 @@ const assert = require("node:assert");
 const {
   parseReleaseHealthText,
   parseHotpatchCalendar,
+  parseBuildReleaseIndex,
+  lookupBuildRelease,
   parseOsBuild,
   patchStatus,
   resolvePatchBaseline,
@@ -114,4 +116,17 @@ test("November hotpatch UBR is security-current, not BehindPatchTuesday", () => 
   assert.equal(classic.status, "CurrentOrNewer");
   const old = patchStatus({ major: "26100", ubr: 9711 }, baseline);
   assert.equal(old.status, "BehindPatchTuesday");
+});
+
+test("build release index maps a reported UBR to Microsoft publish date", () => {
+  const index = parseBuildReleaseIndex(SAMPLE_WITH_HOTPATCH);
+  assert.equal(index["26100.9711"].date, "2026-10-13");
+  assert.equal(index["26100.9711"].kb, "KB5127648");
+  assert.equal(index["26100.9911"].date, "2026-11-10");
+  assert.equal(index["26100.9911"].kind, "Hotpatch");
+  const hit = lookupBuildRelease(
+    { major: "26100", ubr: 9711 },
+    { releaseIndex: index }
+  );
+  assert.equal(hit.date, "2026-10-13");
 });
