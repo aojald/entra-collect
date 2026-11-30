@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const {
   parseReleaseHealthText,
+  parseHotpatchCalendar,
   parseOsBuild,
   patchStatus,
   resolvePatchBaseline,
@@ -23,6 +24,26 @@ Version 24H2 (OS build 26100)
 | --- | --- | --- | --- | --- |
 | LTSC • General Availability Channel | 2026-09 OOB | 2026-09-14 | 26100.9457 | KB5129195 |
 | LTSC • General Availability Channel | 2026-09 B | 2026-09-08 | 26100.9445 | KB5124008 |
+`;
+
+const SAMPLE_WITH_HOTPATCH = `
+Version 24H2 (OS build 26100)
+
+| Servicing option | Update type | Availability date | Build | KB article |
+| --- | --- | --- | --- | --- |
+| LTSC • General Availability Channel | 2026-11 B | 2026-11-10 | 26100.9974 | KB5132061 |
+| LTSC • General Availability Channel | 2026-10 B | 2026-10-13 | 26100.9711 | KB5127648 |
+
+## Windows 11 hotpatch calendar
+
+Version 24H2 (OS build 26100)
+Calendar year 2026
+
+| Month | Update type | Type | Availability date | Build | KB article |
+| --- | --- | --- | --- | --- | --- |
+| October | 2026.10 B | Baseline (Restart) | 2026-10-13 | 26100.9711 | KB5127648 |
+| November | 2026.11 B | Hotpatch | 2026-11-10 | 26100.9911 | KB5132043 |
+| December | 2026.12 B | Hotpatch | | | |
 `;
 
 test("parses Learn release-health history: B is Patch Tuesday, OOB is newer", () => {
@@ -70,4 +91,27 @@ test("resolvePatchBaseline uses Learn data when fetch works, else fallback", asy
   assert.equal(offline.source, "fallback");
   assert.equal(offline.asOf, FALLBACK_PATCH_TUESDAY.asOf);
   assert.equal(offline.stale, true);
+});
+
+test("hotpatch calendar parses newest Hotpatch UBR per build major", () => {
+  const hp = parseHotpatchCalendar(SAMPLE_WITH_HOTPATCH);
+  assert.equal(hp["26100"].hotpatchUbr, 9911);
+  assert.equal(hp["26100"].hotpatchKb, "KB5132043");
+  assert.equal(hp["26100"].hotpatchKind, "Hotpatch");
+});
+
+test("November hotpatch UBR is security-current, not BehindPatchTuesday", () => {
+  const builds = parseReleaseHealthText(SAMPLE_WITH_HOTPATCH);
+  assert.equal(builds["26100"].minUbr, 9974);
+  assert.equal(builds["26100"].hotpatchUbr, 9911);
+  const baseline = { builds };
+  const hot = patchStatus({ major: "26100", ubr: 9911 }, baseline);
+  assert.equal(hot.status, "HotpatchCurrent");
+  assert.equal(hot.kbExpected, "KB5132043");
+  assert.equal(hot.lagUbr, 0);
+  assert.equal(hot.lagUbrVsClassic, 63);
+  const classic = patchStatus({ major: "26100", ubr: 9974 }, baseline);
+  assert.equal(classic.status, "CurrentOrNewer");
+  const old = patchStatus({ major: "26100", ubr: 9711 }, baseline);
+  assert.equal(old.status, "BehindPatchTuesday");
 });
