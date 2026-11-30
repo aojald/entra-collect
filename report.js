@@ -2317,16 +2317,16 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
     }) +
     dataCard("Exclusion groups", null, ["DisplayName","IsAssignableToRole","Hardened","Risk"], D.exclGroups||[]);
 
-  const memberSubtitle = D.memberCount == null
-    ? "not collected"
-    : (D.memberEnabled != null
-        ? D.memberEnabled + " enabled · userType=Member"
-        : "userType=Member") +
-      (D.memberCountSource === "registrationReport"
-        ? " · MFA registration report"
-        : D.memberCountSource === "directory" || /\/users/i.test(String(D.memberCountSource || ""))
-          ? " · directory"
-          : "");
+  let memberSubtitle = "not collected";
+  if (D.memberCount != null) {
+    memberSubtitle = D.memberEnabled != null
+      ? D.memberEnabled + " enabled · userType=Member"
+      : "userType=Member";
+    if (D.memberCountSource === "registrationReport") memberSubtitle += " · MFA registration report";
+    else if (D.memberCountSource === "directory" || String(D.memberCountSource || "").indexOf("users") >= 0) {
+      memberSubtitle += " · directory";
+    }
+  }
   const licCollected = D.memberEnabledLicensed != null || D.memberEnabledUnlicensed != null;
   document.getElementById("sec-users").innerHTML =
     '<div class="grid grid-5" style="margin-bottom:1rem">' +
