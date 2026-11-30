@@ -2521,18 +2521,34 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
   const privAllTotal = D.privAllTotal ?? privAllRows.length;
   const highValueTotal = D.privTotal ?? (D.priv || []).length;
   const uniqueRoles = privByRole.length;
+  const privUserKeys = new Set();
+  const privSpnKeys = new Set();
+  for (const r of D.priv || []) {
+    const key = String(r.PrincipalId || r.UPNOrAppId || "").trim().toLowerCase();
+    if (!key) continue;
+    const t = String(r.PrincipalType || "").toLowerCase();
+    if (t === "user") privUserKeys.add(key);
+    else if (t === "serviceprincipal") privSpnKeys.add(key);
+  }
+  const privilegedUsers =
+    S.privilegedHighValueUsers != null ? S.privilegedHighValueUsers : privUserKeys.size;
+  const privilegedApps =
+    S.privilegedHighValueServicePrincipals != null
+      ? S.privilegedHighValueServicePrincipals
+      : privSpnKeys.size;
   const readerAssign = privAllRows.filter((r) => r.Tier === "Reader").length;
   const dataPlaneAssign = privAllRows.filter((r) => r.Tier === "Data-plane").length;
   const roleTierCards =
     '<div class="grid grid-4" style="margin-bottom:1rem">' +
-      toneCard("High-value assignments", highValueTotal, "GA / app / CA / mailbox admins", highValueTotal ? "warn" : "success") +
+      toneCard("Privileged users", privilegedUsers, "unique people (any PIM state)", privilegedUsers ? "warn" : "success") +
+      toneCard("Privileged apps", privilegedApps, "service principals with privileged roles", privilegedApps ? "warn" : "success") +
+      toneCard("High-value assignments", highValueTotal, privilegedUsers + " user(s) · " + privilegedApps + " app(s)", highValueTotal ? "info" : "success") +
       toneCard("All directory assignments", countLabel(privAllTotal, "03_PrivilegedRoles_Audit.csv"), uniqueRoles + " distinct role(s)", "info") +
-      toneCard("Reader assignments", readerAssign, "Global / Security / Directory Readers", "info") +
-      toneCard("Data-plane", dataPlaneAssign, "Purview content purge (not Entra isPrivileged)", dataPlaneAssign ? "warn" : "info") +
     "</div>" +
-    '<div class="callout info"><strong>High-value is identity control-plane</strong> (Global Admin, app/CA/Exchange/SharePoint/Intune admins, …). ' +
-    "The full list below is every Entra directory role assignment collected, including Global Reader and Security Reader. " +
-    "<strong>Purview Workload Content Administrator</strong> is not an Entra privileged role (directory permissions = Directory Readers) — it is synced from Purview Search and Purge / data-security investigation and can <em>purge M365 content</em>. Treat it as data-plane sensitive, not as GA-class.</div>";
+    '<div class="callout info"><strong>Privileged users</strong> counts each person once across every privileged role, whether Permanent, PIM-eligible or PIM-activated. ' +
+    "<strong>High-value assignments</strong> is the raw row count (one person with 8 roles = 8). " +
+    "High-value follows Entra <code>isPrivileged</code> (GA / app / CA / Exchange / … and some Readers). " +
+    "<strong>Purview Workload Content Administrator</strong> is data-plane sensitive, not GA-class.</div>";
 
   document.getElementById("sec-privileged").innerHTML =
     dormantCard +

@@ -58,6 +58,9 @@ test("PIM activations are not permanent; eligibility is separate", () => {
   assert.equal(k.globalAdminActivated, 1);
   assert.equal(k.globalAdminEligible, 1);
   assert.equal(k.pimEligibleCount, 1);
+  // Three distinct users holding GA across Permanent / Activated / Eligible.
+  assert.equal(k.privilegedHighValueUsers, 3);
+  assert.equal(k.privilegedHighValueAssignments, 3);
 });
 
 test("role-assignable group members become effective rows with ViaGroup", () => {
