@@ -58,7 +58,7 @@ node report.js output_YYYY-MM-DD_HHMM
 | `NARR.Endpoint.RmmInventoryNoise` | Info | Mobile/viewer/QuickSupport-only inventory |
 | `NARR.Endpoint.TvmCves` | High | Unpatched Critical/High CVEs — `11_*` + `32_TVM_Windows_*` |
 | `NARR.Endpoint.PatchLag` | High | `32_Behind_PatchTuesday` |
-| `NARR.Endpoint.Windows10` | Low/Med | `32_Windows10_Devices` |
+| `NARR.Endpoint.Windows10` | Low/Med | `32_Windows10_Devices` (active only; see `32_Windows10_Devices_Dismissed` for server/reimage/ghost shells) |
 | `NARR.Cloud.FileSharing` | Medium/Low | `35_*` — network reachability, not upload volume; sustained traffic flagged as a sync-client pattern |
 | `NARR.Cloud.GenAiUsage` | Medium/Low | `34_*` — sanctioned tenant apps vs third-party services by reach; **no byte volume**, see below |
 | `NARR.Cloud.ShadowAi` | Med/Low | `31_AI_Agents_*` (excludes Copilot / OtherAI noise) |

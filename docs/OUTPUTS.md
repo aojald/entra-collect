@@ -138,7 +138,7 @@ All paths are relative to `output_YYYY-MM-DD_HHMM/`.
 | `30_RMM_Dismissed_Artefacts.csv` | GoTo Meeting / LogMeIn Live. VNC viewers stay in `30_RMM_Affected_Assets.csv` as `viewer` |
 | `31_AI_Agents_Devices.csv` | One row per device and file path (30d). No command line |
 | `31_AI_Agents_Summary.csv` | Rollup by family and source. `SampleDevices` and `SampleSignals` are separate `make_set`s: a command line in the signal sample is not tied to a hostname in the device sample |
-| `32_*` | OS builds, Win10, behind Patch Tuesday, TVM OS CVEs |
+| `32_*` | OS builds, Win10 (active), Win10 dismissed (server/reimage/no-process), behind Patch Tuesday, TVM OS CVEs |
 | `33_Intune_UpdateRings*.csv/json` | WUfB / feature / quality profiles |
 | `34_GenAI_Usage_*.csv` | GenAI CloudApp / network reach |
 | `35_FileShare_Usage_*.csv` | Consumer file-share reach |
