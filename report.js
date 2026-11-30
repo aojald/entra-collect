@@ -2532,23 +2532,29 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
   }
   const privilegedUsers =
     S.privilegedHighValueUsers != null ? S.privilegedHighValueUsers : privUserKeys.size;
+  const privilegedServiceUsers = S.privilegedHighValueServiceUsers != null
+    ? S.privilegedHighValueServiceUsers
+    : 0;
   const privilegedApps =
     S.privilegedHighValueServicePrincipals != null
       ? S.privilegedHighValueServicePrincipals
       : privSpnKeys.size;
   const readerAssign = privAllRows.filter((r) => r.Tier === "Reader").length;
   const dataPlaneAssign = privAllRows.filter((r) => r.Tier === "Data-plane").length;
+  const privAppsSubtitle = privilegedServiceUsers
+    ? privilegedApps + " SPN(s) · " + privilegedServiceUsers + " svc user(s)"
+    : "service principals with privileged roles";
   const roleTierCards =
     '<div class="grid grid-4" style="margin-bottom:1rem">' +
-      toneCard("Privileged users", privilegedUsers, "unique people (any PIM state)", privilegedUsers ? "warn" : "success") +
-      toneCard("Privileged apps", privilegedApps, "service principals with privileged roles", privilegedApps ? "warn" : "success") +
-      toneCard("High-value assignments", highValueTotal, privilegedUsers + " user(s) · " + privilegedApps + " app(s)", highValueTotal ? "info" : "success") +
+      toneCard("Privileged users", privilegedUsers, "admins with control-plane roles (excl. Reader-only)", privilegedUsers ? "warn" : "success") +
+      toneCard("Privileged apps", privilegedApps + privilegedServiceUsers, privAppsSubtitle, (privilegedApps + privilegedServiceUsers) ? "warn" : "success") +
+      toneCard("High-value assignments", highValueTotal, privilegedUsers + " admin(s) · " + (privilegedApps + privilegedServiceUsers) + " service id(s)", highValueTotal ? "info" : "success") +
       toneCard("All directory assignments", countLabel(privAllTotal, "03_PrivilegedRoles_Audit.csv"), uniqueRoles + " distinct role(s)", "info") +
     "</div>" +
-    '<div class="callout info"><strong>Privileged users</strong> counts each person once across every privileged role, whether Permanent, PIM-eligible or PIM-activated. ' +
+    '<div class="callout info"><strong>Privileged users</strong> = unique human admins with at least one control-plane role (GA, Security Admin, App Admin, …), Permanent or PIM. ' +
+    "Reader-only accounts (Global / Security Reader) are excluded. Automation user objects (<code>svc-*</code> / name contains Service) are counted with privileged apps. " +
     "<strong>High-value assignments</strong> is the raw row count (one person with 8 roles = 8). " +
-    "High-value follows Entra <code>isPrivileged</code> (GA / app / CA / Exchange / … and some Readers). " +
-    "<strong>Purview Workload Content Administrator</strong> is data-plane sensitive, not GA-class.</div>";
+    "Break-glass Global Admins stay in the user count.</div>";
 
   document.getElementById("sec-privileged").innerHTML =
     dormantCard +

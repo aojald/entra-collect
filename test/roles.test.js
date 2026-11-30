@@ -5,6 +5,7 @@ const {
   buildRoleRows,
   summarizeRoles,
   highValueRows,
+  countUniquePrivilegedPrincipals,
   ASSIGNMENT,
   BASELINE_HIGH_PRIV,
 } = require("../lib/roles");
@@ -12,10 +13,12 @@ const {
 const GA = "62e90394-69f5-4237-9190-012177145e10";
 const HELPDESK = "729827e3-9c14-49f7-bb1b-9608f156bbb8";
 const APPADMIN = "9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3";
+const GLOBAL_READER = "f2ef992c-3afb-46b9-b7cf-a126ee74c451";
 const roleDefById = {
   [GA]: { displayName: "Global Administrator", isPrivileged: true },
   [HELPDESK]: { displayName: "Helpdesk Administrator", isPrivileged: true },
   [APPADMIN]: { displayName: "Application Administrator", isPrivileged: true },
+  [GLOBAL_READER]: { displayName: "Global Reader", isPrivileged: true },
   "custom-1": { displayName: "Custom Reader", isPrivileged: false },
 };
 
@@ -61,6 +64,47 @@ test("PIM activations are not permanent; eligibility is separate", () => {
   // Three distinct users holding GA across Permanent / Activated / Eligible.
   assert.equal(k.privilegedHighValueUsers, 3);
   assert.equal(k.privilegedHighValueAssignments, 3);
+});
+
+test("privileged user count excludes Reader-only and svc-* user objects", () => {
+  const rows = buildRoleRows({
+    assignments: [
+      { roleDefinitionId: GA, principalId: "u-admin", directoryScopeId: "/", principal: user("u-admin", "adm@x.com") },
+      { roleDefinitionId: GLOBAL_READER, principalId: "u-reader", directoryScopeId: "/", principal: user("u-reader", "reader@x.com") },
+      {
+        roleDefinitionId: APPADMIN,
+        principalId: "u-svc",
+        directoryScopeId: "/",
+        principal: {
+          ...user("u-svc", "svc-backup@x.com"),
+          displayName: "Backup Service",
+        },
+      },
+      {
+        roleDefinitionId: APPADMIN,
+        principalId: "sp1",
+        directoryScopeId: "/",
+        principal: {
+          "@odata.type": "#microsoft.graph.servicePrincipal",
+          id: "sp1",
+          displayName: "Automation",
+          appId: "app-1",
+        },
+      },
+    ],
+    roleDefById,
+  });
+  // Reader-only still appears in high-value inventory (Global Reader is privileged),
+  // but the unique-admin KPI ignores it; svc-* lands in serviceUsers.
+  assert.equal(highValueRows(rows).length, 4);
+  const uniq = countUniquePrivilegedPrincipals(highValueRows(rows));
+  assert.equal(uniq.users, 1);
+  assert.equal(uniq.serviceUsers, 1);
+  assert.equal(uniq.servicePrincipals, 1);
+  const k = summarizeRoles(rows);
+  assert.equal(k.privilegedHighValueUsers, 1);
+  assert.equal(k.privilegedHighValueServiceUsers, 1);
+  assert.equal(k.privilegedHighValueServicePrincipals, 1);
 });
 
 test("role-assignable group members become effective rows with ViaGroup", () => {
