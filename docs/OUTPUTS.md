@@ -10,6 +10,9 @@ All paths are relative to `output_YYYY-MM-DD_HHMM/`.
 | `00_Remediation_Plan.xlsx` | Steering workbook (This Week / Remediation Plan / Owner · Status · Due) |
 | `00_SUMMARY.md` | Human executive summary |
 | `00_SUMMARY.json` | Machine-readable summary + KPIs |
+| `00_Macro_KPIs.json` | Security Ops macro KPI snapshot (values, tones, alert candidates) — drives the Macro KPIs HTML view |
+| `00_Macro_KPIs_previous.json` | Optional prior snapshot for drift (Δ); auto-rotated when `collectedAt` changes, or copy from an older `output_*` |
+| `09_Devices_Inventory.csv` | Thin device inventory (`Managed` / `Compliant` / OS / name) for Intune & compliance macro tiles |
 | `00_MANIFEST.json` | Per-step collection status (ok / failed / empty / partial / skipped); failed steps carry `kind` = denied / licence / unsupported / transient and the Graph error `code` |
 | `00_Expert_Findings.csv` / `.json` | Correlated attack narratives (drives posture score). Schema v2: `Status`, `Confidence`, `LicenceRequired`, `Rationale`, plus `Impact` (what an attacker gets if it stays open); JSON has `schemaVersion`, `statusCount`, `columns` |
 | `00_Findings.csv` | Inventory findings `Severity; Area; Detail` + `Status` (Fail / Info / NotEvaluated / NotApplicable), `Confidence`, `LicenceRequired`, `Rationale` |

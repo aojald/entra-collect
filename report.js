@@ -23,6 +23,7 @@ const {
   enrichDirectoryRoleRows,
   rollupDirectoryRoles,
 } = require("./lib/posture");
+const { buildMacroKpis } = require("./lib/macroKpis");
 
 function readJson(p) {
   try {
@@ -743,7 +744,9 @@ function buildReportPayload(outDir) {
   const userLicenses = readCsvMaybe(outDir, "05_Users_Licenses.csv");
   const unlicensedMembers = readCsvMaybe(outDir, "05_Users_Unlicensed_Members.csv");
   const licenseRollup = readCsvMaybe(outDir, "05_License_Assignment_Rollup.csv");
+  const deviceInventory = readCsvMaybe(outDir, "09_Devices_Inventory.csv");
   const secretsExpiry = readCsvMaybe(outDir, "04_App_SecretsExpiry.csv");
+  const spnCredentials = readCsvMaybe(outDir, "04_SPN_Credentials.csv");
   const wildcardUrls = readCsvMaybe(outDir, "04_SPN_WildcardReplyUrls.csv");
   const secureScoreTop = readCsvMaybe(outDir, "10_SecureScore_Top15_HighValue.csv");
   const sspr = readCsvMaybe(outDir, "13_SSPR_Registered_Users.csv");
@@ -940,6 +943,51 @@ function buildReportPayload(outDir) {
 
   const CAP = 800; // keep HTML usable while showing deep inventory
 
+  // Macro KPIs snapshot. Drift uses 00_Macro_KPIs_previous.json (seed from an
+  // older output_* folder, or auto-rotated when collectedAt changes).
+  const prevMacroPath = path.join(outDir, "00_Macro_KPIs.json");
+  const prevMacroSide = path.join(outDir, "00_Macro_KPIs_previous.json");
+  let prevMacro = readJson(prevMacroSide);
+  try {
+    const existing = readJson(prevMacroPath);
+    if (
+      existing &&
+      summary.collectedAt &&
+      existing.collectedAt &&
+      existing.collectedAt !== summary.collectedAt
+    ) {
+      fs.copyFileSync(prevMacroPath, prevMacroSide);
+      prevMacro = existing;
+    }
+  } catch {
+    /* ignore */
+  }
+  const macroKpis = buildMacroKpis(
+    {
+      summary,
+      inactiveRows: inactive,
+      privHygieneRows: privHygiene,
+      passkeyRows: passkey,
+      devicesPerUserRows: devicesPerUser,
+      deviceInventoryRows: deviceInventory,
+      caAuditRows: caAudit,
+      dangerousSpnRows: dangerous,
+      spnSignInRows: spnSignIns,
+      spnCredentialRows: spnCredentials,
+    },
+    { previous: prevMacro }
+  );
+  macroKpis.collectedAt = summary.collectedAt || null;
+  try {
+    fs.writeFileSync(
+      prevMacroPath,
+      JSON.stringify(macroKpis, null, 2) + "\n",
+      "utf8"
+    );
+  } catch {
+    /* report still works without the sidecar */
+  }
+
   return {
     meta: {
       generatedAt: new Date().toISOString(),
@@ -1075,6 +1123,7 @@ function buildReportPayload(outDir) {
       fileShareApps: fileShareApps.slice(0, CAP),
     },
     schema,
+    macroKpis,
   };
 }
 
@@ -1279,6 +1328,67 @@ button { font-family: inherit; cursor: pointer; }
   .fold-body { display: block !important; }
   .fold-label, .fold-chevron { display: none !important; }
 }
+.macro-group { margin-bottom: 1.25rem; }
+.macro-group h2 {
+  font-family: var(--font-display); font-size: .95rem; margin: 0 0 .65rem;
+  letter-spacing: .02em;
+}
+.macro-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: .65rem;
+}
+.macro-card {
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  padding: .8rem .75rem;
+  display: flex; flex-direction: column; justify-content: space-between;
+  cursor: pointer; text-align: left; color: inherit; font: inherit;
+  transition: border-color .15s, transform .12s, box-shadow .12s;
+}
+.macro-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.macro-card .macro-val {
+  font-family: var(--font-display); font-size: clamp(1.45rem, 4.5vw, 1.85rem);
+  font-weight: 650; line-height: 1.05; letter-spacing: -.02em;
+}
+.macro-card .macro-label {
+  font-size: 11.5px; line-height: 1.3; color: var(--text); font-weight: 600;
+}
+.macro-card .macro-hint {
+  font-size: 10.5px; color: var(--muted); line-height: 1.25; margin-top: .2rem;
+}
+.macro-card .macro-meta {
+  display: flex; justify-content: space-between; align-items: center; gap: .35rem;
+  margin-top: .35rem; font-size: 10.5px; color: var(--muted);
+}
+.macro-delta.up { color: var(--danger); }
+.macro-delta.down { color: var(--success); }
+.macro-delta.flat { color: var(--muted); }
+.macro-card.tone-danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger) 7%, var(--card-bg));
+}
+.macro-card.tone-warn {
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--border));
+  background: color-mix(in srgb, var(--warn) 7%, var(--card-bg));
+}
+.macro-card.tone-success {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--border));
+}
+.macro-card.tone-info {
+  border-color: color-mix(in srgb, var(--info) 30%, var(--border));
+}
+.macro-card.tone-unknown { opacity: .72; }
+@media (max-width: 800px) {
+  .macro-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: .5rem; }
+  .macro-card { padding: .65rem .55rem; border-radius: 14px; }
+}
 .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .stat-value { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; margin-top: .35rem; }
 .stat-hint { font-size: 12px; color: var(--muted); margin-top: .25rem; }
@@ -1461,7 +1571,8 @@ details.pass-fold[open] summary { margin-bottom: .65rem; color: var(--text); }
     </div>
     <nav class="nav" id="nav">
       <div class="nav-label">Overview</div>
-      <button type="button" data-section="dashboard" class="active">Dashboard<span class="desc">KPIs &amp; coverage</span></button>
+      <button type="button" data-section="macro" class="active">Macro KPIs<span class="desc" id="navMacroCount">Security Ops pulse</span></button>
+      <button type="button" data-section="dashboard">Posture score<span class="desc">Expert score &amp; coverage</span></button>
       <button type="button" data-section="narratives">Expert findings<span class="desc" id="navNarrCount">Correlated attack paths</span></button>
       <button type="button" data-section="categories">Inventory categories<span class="desc" id="navCatCount">Raw check areas</span></button>
       <button type="button" data-section="findings">Inventory findings<span class="desc" id="navFindCount"></span></button>
@@ -1485,8 +1596,8 @@ details.pass-fold[open] summary { margin-bottom: .65rem; color: var(--text); }
     <div class="bg-grid">
       <div class="page-header">
         <div>
-          <h1 id="pageTitle">Security Dashboard</h1>
-          <p id="pageSub">Findings from Entra Collect — including what could not be checked due to rights or schema.</p>
+          <h1 id="pageTitle">Macro KPIs</h1>
+          <p id="pageSub">Security Ops pulse for Entra ID / Microsoft 365 — tap a tile to open the detail tab.</p>
         </div>
         <div class="actions">
           <button type="button" class="btn" id="btnTheme" title="Toggle light / dark">Theme</button>
@@ -1495,7 +1606,8 @@ details.pass-fold[open] summary { margin-bottom: .65rem; color: var(--text); }
           <button type="button" class="btn btn-accent" id="btnPdf">Download PDF</button>
         </div>
       </div>
-      <section id="sec-dashboard" class="section active"></section>
+      <section id="sec-macro" class="section active"></section>
+      <section id="sec-dashboard" class="section"></section>
       <section id="sec-narratives" class="section"></section>
       <section id="sec-categories" class="section"></section>
       <section id="sec-findings" class="section"></section>
@@ -1861,7 +1973,8 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
     document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
     document.getElementById("sec-" + section).classList.add("active");
     const titles = {
-      dashboard: ["Security Dashboard", "Expert posture score from correlated narratives — inventory checks stay under Inventory tabs."],
+      macro: ["Macro KPIs", "Security Ops pulse for Entra ID / Microsoft 365 — tap a tile to open the detail tab. Drift shows when a previous snapshot exists."],
+      dashboard: ["Posture score", "Expert posture score from correlated narratives — inventory checks stay under Inventory tabs."],
       narratives: ["Expert findings", "Static correlation rules joining privileged, CA, apps, and sign-in evidence into attack narratives."],
       categories: ["Inventory categories", "Every Area from 00_Findings.csv (raw collector checks)."],
       findings: ["Inventory findings", "Filterable list of every collector finding (includes Info / skips)."],
@@ -1897,6 +2010,58 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
     CS.fail + " fail · " + CS.partial + " partial";
   document.getElementById("navErrCount").textContent =
     D.errors.length + " errors" + (!S.huntingCanHunt ? " · hunting blocked" : "");
+
+  // ── Macro KPIs (Security Ops pulse)
+  (function renderMacro() {
+    const pack = D.macroKpis || { groups: [], kpis: [], alertCandidates: [] };
+    const alerts = pack.alertCandidates || [];
+    const byGroup = {};
+    for (const k of pack.kpis || []) {
+      if (!byGroup[k.group]) byGroup[k.group] = [];
+      byGroup[k.group].push(k);
+    }
+    function deltaHtml(k) {
+      if (k.delta == null) return '<span class="macro-delta flat">—</span>';
+      if (k.delta === 0) return '<span class="macro-delta flat">±0</span>';
+      const up = k.delta > 0;
+      // For risk tiles, up = worse (red). Inventory tiles stay neutral.
+      const cls = k.informational ? "flat" : (up ? "up" : "down");
+      const sign = up ? "+" : "";
+      return '<span class="macro-delta ' + cls + '">' + sign + k.delta + '</span>';
+    }
+    function card(k) {
+      return '<button type="button" class="macro-card tone-' + esc(k.tone || "info") + '" data-macro-go="' + esc(k.section || "users") + '" title="' + esc(k.hint || k.label) + '">' +
+        '<div><div class="macro-val">' + esc(k.display) + '</div>' +
+          '<div class="macro-label">' + esc(k.label) + '</div>' +
+          (k.hint ? '<div class="macro-hint">' + esc(k.hint) + '</div>' : '') +
+        '</div>' +
+        '<div class="macro-meta"><span>' + esc(k.section) + '</span>' + deltaHtml(k) + '</div>' +
+      '</button>';
+    }
+    const groups = (pack.groups || []).map((g) => {
+      const cards = (byGroup[g] || []).map(card).join("");
+      return '<div class="macro-group"><h2>' + esc(g) + '</h2><div class="macro-grid">' + cards + '</div></div>';
+    }).join("");
+    document.getElementById("sec-macro").innerHTML =
+      '<div class="callout info"><strong>Security Ops pulse.</strong> Inventory and risk tiles for Entra ID / M365. ' +
+      'Colour uses absolute and relative thresholds (editable in <code>lib/macroKpis.js</code>). ' +
+      'Tap a tile to open the detail tab. Drift (Δ) appears when <code>00_Macro_KPIs_previous.json</code> is present. ' +
+      'Warn/Danger tiles are alert candidates for later automation.</div>' +
+      '<div class="grid grid-3" style="margin-bottom:1rem">' +
+        toneCard("Tiles", (pack.kpis || []).length, "Declared macro KPIs", "info") +
+        toneCard("Attention", alerts.length, "Warn + danger tones", alerts.length ? "warn" : "success") +
+        toneCard("Inactive window", (pack.inactiveDays || S.inactiveDays || 90) + "d", "Sign-in inactivity threshold", "info") +
+      '</div>' +
+      groups;
+    const nav = document.getElementById("navMacroCount");
+    if (nav) nav.textContent = alerts.length ? alerts.length + " need attention" : (pack.kpis || []).length + " tiles";
+  })();
+
+  document.getElementById("sec-macro").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-macro-go]");
+    if (!btn) return;
+    go(btn.getAttribute("data-macro-go"));
+  });
 
   // ── Dashboard
   const crit = D.sevCount.Critical || 0, high = D.sevCount.High || 0, med = D.sevCount.Medium || 0;
@@ -2916,7 +3081,7 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
       sync();
     });
   })();
-  go("dashboard");
+  go("macro");
 
   document.getElementById("btnXlsx").addEventListener("click", async () => {
     const ExcelJS = window.ExcelJS;
