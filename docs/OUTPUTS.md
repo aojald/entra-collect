@@ -60,6 +60,10 @@ All paths are relative to `output_YYYY-MM-DD_HHMM/`.
 | `04_App_SecretsExpiry.csv` | Secrets expiring / expired (<30d) |
 | `04_App_LongLived_Secrets.csv` | App-registration secrets valid > 2 years |
 | `05_guests.csv` | Guest inventory |
+| `05_Users_Licenses.csv` | Per-user `assignedLicenses` mapped to `SkuPartNumber` via `01_Licences.csv` (`LicenseCount`, `Licenses`, `UserType`) |
+| `05_Users_Unlicensed_Members.csv` | Enabled Members with `LicenseCount=0` (rooms / shared / svc often expected) |
+| `05_License_Assignment_Rollup.csv` | SKU → assignment counts (Members / Guests / Enabled) |
+| `05_Users_Type_Counts.json` | Member/Guest counts + licence KPIs from the directory users export |
 
 ## MFA, inactive users, devices
 
@@ -70,7 +74,7 @@ All paths are relative to `output_YYYY-MM-DD_HHMM/`.
 | `07_Users_Without_MFA_Disabled.csv` | Same for disabled accounts — inventory, not a live path |
 | `07_Users_PhishingResistant_or_Passkey.csv` | Strictly phishing-resistant methods: passkey / FIDO2 / WHfB / secure-enclave key / CBA |
 | `07_Users_AuthenticatorPasswordless.csv` | Authenticator phone sign-in only (strong, not phishing-resistant) |
-| `08_Accounts_Inactive_Nd.csv` | Enabled, no interactive, non-interactive or successful sign-in since N days (`LastAny`, `DaysSinceAny`); accounts created in the last 14 days are skipped |
+| `08_Accounts_Inactive_Nd.csv` | Enabled, no interactive, non-interactive or successful sign-in since N days (`LastAny`, `DaysSinceAny`, `LicenseCount`, `Licenses`); accounts created in the last 14 days are skipped |
 | `06_device_registration_policy.json` | Who can join/register + MFA |
 | `09_Devices_Stale_Joined_Nm.csv` | Stale Entra/hybrid joined |
 | `09_Devices_Registered_Only.csv` | Workplace / registered only |

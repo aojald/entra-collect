@@ -740,6 +740,9 @@ function buildReportPayload(outDir) {
   const staleDevices = readCsvGlobFirst(outDir, /^09_Devices_Stale_Joined_\d+m\.csv$/);
   const registeredOnly = readCsvMaybe(outDir, "09_Devices_Registered_Only.csv");
   const guests = readCsvMaybe(outDir, "05_guests.csv");
+  const userLicenses = readCsvMaybe(outDir, "05_Users_Licenses.csv");
+  const unlicensedMembers = readCsvMaybe(outDir, "05_Users_Unlicensed_Members.csv");
+  const licenseRollup = readCsvMaybe(outDir, "05_License_Assignment_Rollup.csv");
   const secretsExpiry = readCsvMaybe(outDir, "04_App_SecretsExpiry.csv");
   const wildcardUrls = readCsvMaybe(outDir, "04_SPN_WildcardReplyUrls.csv");
   const secureScoreTop = readCsvMaybe(outDir, "10_SecureScore_Top15_HighValue.csv");
@@ -1014,6 +1017,21 @@ function buildReportPayload(outDir) {
     memberCount: summary.memberCount != null ? Number(summary.memberCount) : null,
     memberEnabled: summary.memberEnabled != null ? Number(summary.memberEnabled) : null,
     memberCountSource: summary.memberCountSource || null,
+    memberEnabledLicensed:
+      summary.memberEnabledLicensed != null
+        ? Number(summary.memberEnabledLicensed)
+        : null,
+    memberEnabledUnlicensed:
+      summary.memberEnabledUnlicensed != null
+        ? Number(summary.memberEnabledUnlicensed)
+        : unlicensedMembers.length
+          ? unlicensedMembers.length
+          : null,
+    unlicensedMembers: unlicensedMembers.slice(0, CAP),
+    unlicensedMembersTotal: unlicensedMembers.length,
+    licenseRollup: licenseRollup.slice(0, CAP),
+    licenseRollupTotal: licenseRollup.length,
+    userLicensesTotal: userLicenses.length,
     secretsExpiry: secretsExpiry.slice(0, CAP),
     wildcardUrls: wildcardUrls.slice(0, CAP),
     secureScoreTop: secureScoreTop.slice(0, 50),
@@ -2309,6 +2327,7 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
         : D.memberCountSource === "directory" || /\/users/i.test(String(D.memberCountSource || ""))
           ? " · directory"
           : "");
+  const licCollected = D.memberEnabledLicensed != null || D.memberEnabledUnlicensed != null;
   document.getElementById("sec-users").innerHTML =
     '<div class="grid grid-5" style="margin-bottom:1rem">' +
       (D.memberCount != null
@@ -2319,12 +2338,25 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
       toneCard("Weak MFA only", D.weakMfaTotal ?? 0, "Phone/SMS/email · no Authenticator/FIDO/WHfB", (D.weakMfaTotal||0)?"warn":"success") +
       toneCard("Inactive", D.inactiveTotal ?? 0, "Enabled · no sign-in in window", (D.inactiveTotal||0)?"warn":"success") +
     '</div>' +
-    '<div class="callout info"><strong>Members</strong> = Entra <code>userType=Member</code> (internal accounts, not guests). Prefer the directory export; older runs may fall back to the MFA registration report. Weak MFA = registered methods are only phone / SMS / voice / email (SIM-swap / OTP phishing friendly).</div>' +
+    (licCollected
+      ? '<div class="grid grid-3" style="margin-bottom:1rem">' +
+          toneCard("Licensed members", D.memberEnabledLicensed ?? 0, "Enabled · ≥1 assigned SKU", "info") +
+          toneCard("Unlicensed members", D.memberEnabledUnlicensed ?? 0, "Enabled · rooms/shared/svc often here", (D.memberEnabledUnlicensed||0) ? "warn" : "success") +
+          toneCard("SKU assignments", D.licenseRollupTotal ?? 0, "Distinct SKUs on users", "info") +
+        '</div>'
+      : '') +
+    '<div class="callout info"><strong>Members</strong> = Entra <code>userType=Member</code> (internal accounts, not guests). ' +
+    '<strong>Licenses</strong> come from Graph <code>assignedLicenses</code> (same User.Read scope as the directory export) — not from CA licence groups. ' +
+    'Weak MFA = registered methods are only phone / SMS / voice / email.</div>' +
+    (licCollected
+      ? dataCard("Unlicensed enabled members", D.unlicensedMembersTotal, ["DisplayName","UPN","UserType","LicenseCount","Licenses"], D.unlicensedMembers||[]) +
+        dataCard("License assignment rollup", D.licenseRollupTotal, ["SkuPartNumber","Assignments","Members","Guests","Enabled"], D.licenseRollup||[])
+      : '') +
     dataCard("Users without MFA", D.noMfaTotal, ["UPN","DisplayName","IsAdmin","IsSsprRegistered","MethodsRegistered","LastUpdated"], D.noMfa||[], (r,h)=>
       h==="IsAdmin" ? badge(String(r[h]).toLowerCase()==="true"?"Fail":"Pass") : esc(r[h])) +
     dataCard("Weak / legacy MFA methods only", D.weakMfaTotal, ["UPN","DisplayName","IsAdmin","MethodsRegistered","PreferredSecondary","LastUpdated"], D.weakMfa||[], (r,h)=>
       h==="IsAdmin" ? badge(String(r[h]).toLowerCase()==="true"?"Fail":"Pass") : esc(r[h])) +
-    dataCard("Inactive enabled accounts", D.inactiveTotal, ["DisplayName","UPN","UserType","AccountEnabled","LastInteractive","LastNonInteractive","Created","DaysSinceInteractive"], D.inactive||[]) +
+    dataCard("Inactive enabled accounts", D.inactiveTotal, ["DisplayName","UPN","UserType","LicenseCount","Licenses","AccountEnabled","LastInteractive","LastNonInteractive","Created","DaysSinceInteractive"], D.inactive||[]) +
     (((D.guestHygiene||{}).rows||[]).length
       ? '<div class="card" style="margin-bottom:1rem"><h2>Guest lifecycle</h2>' +
         '<div class="grid grid-4" style="margin:.5rem 0 1rem">' +
