@@ -3,10 +3,14 @@ const assert = require("node:assert");
 const { buildMacroKpis, evaluateTone, KPI_DEFS } = require("../lib/macroKpis");
 
 test("KPI catalog has stable ids and sections", () => {
-  assert.ok(KPI_DEFS.length >= 20);
+  assert.ok(KPI_DEFS.length >= 40);
   for (const d of KPI_DEFS) {
     assert.ok(d.id && d.group && d.label && d.section && typeof d.resolve === "function");
   }
+  const ids = new Set(KPI_DEFS.map((d) => d.id));
+  assert.ok(ids.has("signin.deviceCodeUsers"));
+  assert.ok(ids.has("endpoints.rmmSuspicious"));
+  assert.ok(ids.has("endpoints.genAiDevices"));
 });
 
 test("buildMacroKpis resolves identity + privileged tiles", () => {
