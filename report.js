@@ -1333,6 +1333,7 @@ button { font-family: inherit; cursor: pointer; }
   font-family: var(--font-display); font-size: .95rem; margin: 0 0 .65rem;
   letter-spacing: .02em;
 }
+.macro-attention h2 { color: var(--danger); }
 .macro-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
@@ -2014,9 +2015,15 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
   // ── Macro KPIs (Security Ops pulse)
   (function renderMacro() {
     const pack = D.macroKpis || { groups: [], kpis: [], alertCandidates: [] };
-    const alerts = pack.alertCandidates || [];
+    const all = pack.kpis || [];
+    const toneRank = { danger: 0, warn: 1, success: 2, info: 3, unknown: 4 };
+    const alerts = all
+      .filter((k) => k.tone === "danger" || k.tone === "warn")
+      .sort((a, b) => (toneRank[a.tone] - toneRank[b.tone]) || String(a.label).localeCompare(String(b.label)));
+    const alertIds = new Set(alerts.map((k) => k.id));
+    const rest = all.filter((k) => !alertIds.has(k.id));
     const byGroup = {};
-    for (const k of pack.kpis || []) {
+    for (const k of rest) {
       if (!byGroup[k.group]) byGroup[k.group] = [];
       byGroup[k.group].push(k);
     }
@@ -2038,23 +2045,29 @@ window.__REPORT__ = JSON.parse(document.getElementById("report-data").textConten
         '<div class="macro-meta"><span>' + esc(k.section) + '</span>' + deltaHtml(k) + '</div>' +
       '</button>';
     }
+    const attention = alerts.length
+      ? '<div class="macro-group macro-attention"><h2>Needs attention · ' + alerts.length + '</h2>' +
+          '<div class="macro-grid">' + alerts.map(card).join("") + '</div></div>'
+      : '<div class="callout success" style="margin-bottom:1rem"><strong>No warn/danger tiles</strong> on current thresholds.</div>';
     const groups = (pack.groups || []).map((g) => {
-      const cards = (byGroup[g] || []).map(card).join("");
-      return '<div class="macro-group"><h2>' + esc(g) + '</h2><div class="macro-grid">' + cards + '</div></div>';
+      const rows = byGroup[g] || [];
+      if (!rows.length) return "";
+      return '<div class="macro-group"><h2>' + esc(g) + '</h2><div class="macro-grid">' + rows.map(card).join("") + '</div></div>';
     }).join("");
     document.getElementById("sec-macro").innerHTML =
-      '<div class="callout info"><strong>Security Ops pulse.</strong> Inventory and risk tiles for Entra ID / M365. ' +
-      'Colour uses absolute and relative thresholds (editable in <code>lib/macroKpis.js</code>). ' +
-      'Tap a tile to open the detail tab. Drift (Δ) appears when <code>00_Macro_KPIs_previous.json</code> is present. ' +
-      'Warn/Danger tiles are alert candidates for later automation.</div>' +
-      '<div class="grid grid-3" style="margin-bottom:1rem">' +
-        toneCard("Tiles", (pack.kpis || []).length, "Declared macro KPIs", "info") +
+      attention +
+      groups +
+      '<div class="grid grid-3" style="margin:1.25rem 0 1rem">' +
+        toneCard("Tiles", all.length, "Declared macro KPIs", "info") +
         toneCard("Attention", alerts.length, "Warn + danger tones", alerts.length ? "warn" : "success") +
         toneCard("Inactive window", (pack.inactiveDays || S.inactiveDays || 90) + "d", "Sign-in inactivity threshold", "info") +
       '</div>' +
-      groups;
+      '<div class="callout info"><strong>Security Ops pulse.</strong> Inventory and risk tiles for Entra ID / M365. ' +
+      'Colour uses absolute and relative thresholds (editable in <code>lib/macroKpis.js</code>). ' +
+      'Tap a tile to open the detail tab. Drift (Δ) appears when <code>00_Macro_KPIs_previous.json</code> is present. ' +
+      'Warn/Danger tiles are alert candidates for later automation.</div>';
     const nav = document.getElementById("navMacroCount");
-    if (nav) nav.textContent = alerts.length ? alerts.length + " need attention" : (pack.kpis || []).length + " tiles";
+    if (nav) nav.textContent = alerts.length ? alerts.length + " need attention" : all.length + " tiles";
   })();
 
   document.getElementById("sec-macro").addEventListener("click", (e) => {
